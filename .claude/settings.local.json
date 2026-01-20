@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx expo export --platform web)",
+      "Bash(vercel:*)",
+      "Bash(lsof:*)",
+      "Bash(xargs kill -9)",
+      "Bash(npx expo start:*)",
+      "Bash(npm uninstall:*)",
+      "Bash(npm install:*)",
+      "Bash(unzip:*)",
+      "Bash(ls:*)",
+      "Bash(npm run build:*)",
+      "Bash(npx vercel deploy:*)"
+    ]
+  }
+}

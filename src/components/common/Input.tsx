@@ -61,7 +61,7 @@ export const Input: React.FC<InputProps> = ({
         style={[
           styles.inputContainer,
           isFocused && styles.inputContainerFocused,
-          error && styles.inputContainerError,
+          !!error && styles.inputContainerError,
           disabled && styles.inputContainerDisabled,
         ]}
       >

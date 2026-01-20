@@ -95,6 +95,119 @@ npm run build:ios
 npm run build:web
 ```
 
+## Deployment
+
+### iOS App Store Deployment
+
+#### Prerequisites
+- Apple Developer Account ($99/year)
+- Xcode installed (for certificates)
+- EAS CLI installed: `npm install -g eas-cli`
+
+#### Initial Setup
+
+1. **Login to EAS:**
+```bash
+eas login
+```
+
+2. **Initialize EAS for your project:**
+```bash
+eas init
+```
+This will create a project on Expo's servers and update `app.json` with your project ID.
+
+3. **Configure App Store Connect credentials in `eas.json`:**
+```json
+{
+  "submit": {
+    "production": {
+      "ios": {
+        "appleId": "your-apple-id@email.com",
+        "ascAppId": "your-app-store-connect-app-id",
+        "appleTeamId": "YOUR_TEAM_ID"
+      }
+    }
+  }
+}
+```
+
+4. **Create your app in App Store Connect:**
+   - Go to [App Store Connect](https://appstoreconnect.apple.com)
+   - Create a new app with bundle ID: `com.taxwriteoff.app`
+   - Note your App Store Connect App ID (numeric ID from the URL)
+
+#### Build and Submit
+
+```bash
+# Build for iOS App Store
+npm run build:ios
+
+# Or build and submit in one command
+npm run deploy:ios
+```
+
+#### Manual Submission (Alternative)
+```bash
+# Build first
+eas build --platform ios --profile production
+
+# Then submit
+eas submit --platform ios
+```
+
+### Web Deployment (Vercel)
+
+#### Prerequisites
+- Vercel account (free tier available)
+- Vercel CLI: `npm install -g vercel`
+
+#### Initial Setup
+
+1. **Login to Vercel:**
+```bash
+vercel login
+```
+
+2. **Link your project:**
+```bash
+vercel link
+```
+
+#### Deploy
+
+```bash
+# Deploy to production
+npm run deploy:web
+
+# Or preview deployment
+vercel
+```
+
+#### Environment Variables
+Set these in Vercel dashboard (Settings → Environment Variables):
+- `EXPO_PUBLIC_API_URL`: Your backend API URL
+
+#### Custom Domain
+1. Go to Vercel dashboard → Your project → Settings → Domains
+2. Add your custom domain
+3. Update DNS records as instructed
+
+### Deployment Checklist
+
+#### Before iOS Release
+- [ ] Update version in `app.json` (version and buildNumber)
+- [ ] Test on physical iOS device
+- [ ] Review App Store guidelines compliance
+- [ ] Prepare App Store listing (screenshots, description)
+- [ ] Set up App Privacy details in App Store Connect
+
+#### Before Web Release
+- [ ] Test on multiple browsers (Chrome, Safari, Firefox)
+- [ ] Verify responsive design on mobile browsers
+- [ ] Set up proper environment variables
+- [ ] Configure custom domain (optional)
+
 ## Project Structure
 
 ```

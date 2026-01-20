@@ -18,14 +18,8 @@ export const Card: React.FC<CardProps> = ({
   style,
   elevated = false,
 }) => {
-  const Wrapper = onPress ? TouchableOpacity : View;
-
-  return (
-    <Wrapper
-      style={[styles.card, elevated && styles.elevated, style]}
-      onPress={onPress}
-      activeOpacity={onPress ? 0.7 : 1}
-    >
+  const content = (
+    <>
       {(title || subtitle) && (
         <View style={styles.header}>
           {title && <Text style={styles.title}>{title}</Text>}
@@ -33,7 +27,25 @@ export const Card: React.FC<CardProps> = ({
         </View>
       )}
       <View style={styles.content}>{children}</View>
-    </Wrapper>
+    </>
+  );
+
+  if (onPress) {
+    return (
+      <TouchableOpacity
+        style={[styles.card, elevated && styles.elevated, style]}
+        onPress={onPress}
+        activeOpacity={0.7}
+      >
+        {content}
+      </TouchableOpacity>
+    );
+  }
+
+  return (
+    <View style={[styles.card, elevated && styles.elevated, style]}>
+      {content}
+    </View>
   );
 };
 

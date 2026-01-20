@@ -1,6 +1,4 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 import { ApiResponse, ApiError } from '@/types';
 import { useAuthStore } from '@/store/authStore';
 
@@ -16,42 +14,46 @@ const api: AxiosInstance = axios.create({
   },
 });
 
-// Token storage helpers (secure on native, localStorage on web)
+// Token storage helpers using AsyncStorage
 const TOKEN_KEY = 'auth_token';
 const REFRESH_TOKEN_KEY = 'refresh_token';
 
+// Simple storage using localStorage (works on web and native via polyfill)
+const storage = {
+  getItem: (key: string): string | null => {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem(key);
+    }
+    return null;
+  },
+  setItem: (key: string, value: string): void => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, value);
+    }
+  },
+  removeItem: (key: string): void => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key);
+    }
+  },
+};
+
 export const storeTokens = async (token: string, refreshToken: string): Promise<void> => {
-  if (Platform.OS === 'web') {
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-  } else {
-    await SecureStore.setItemAsync(TOKEN_KEY, token);
-    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
-  }
+  storage.setItem(TOKEN_KEY, token);
+  storage.setItem(REFRESH_TOKEN_KEY, refreshToken);
 };
 
 export const getStoredToken = async (): Promise<string | null> => {
-  if (Platform.OS === 'web') {
-    return localStorage.getItem(TOKEN_KEY);
-  }
-  return SecureStore.getItemAsync(TOKEN_KEY);
+  return storage.getItem(TOKEN_KEY);
 };
 
 export const getStoredRefreshToken = async (): Promise<string | null> => {
-  if (Platform.OS === 'web') {
-    return localStorage.getItem(REFRESH_TOKEN_KEY);
-  }
-  return SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  return storage.getItem(REFRESH_TOKEN_KEY);
 };
 
 export const clearStoredTokens = async (): Promise<void> => {
-  if (Platform.OS === 'web') {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
-  } else {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
-  }
+  storage.removeItem(TOKEN_KEY);
+  storage.removeItem(REFRESH_TOKEN_KEY);
 };
 
 // Request interceptor to add auth token

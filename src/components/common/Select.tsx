@@ -50,7 +50,7 @@ export const Select: React.FC<SelectProps> = ({
       <TouchableOpacity
         style={[
           styles.selectButton,
-          error && styles.selectButtonError,
+          !!error && styles.selectButtonError,
           disabled && styles.selectButtonDisabled,
         ]}
         onPress={() => !disabled && setIsOpen(true)}

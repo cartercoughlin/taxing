@@ -117,7 +117,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
               <View style={styles.searchResultContent}>
                 <Text style={styles.searchResultItemType}>{item.itemType.name}</Text>
                 <Text style={styles.searchResultPath}>
-                  {item.category.name} > {item.subcategory.name}
+                  {item.category.name} {'>'} {item.subcategory.name}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color="#718096" />
@@ -219,7 +219,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({
     <View style={styles.container}>
       <Text style={styles.label}>Item Category</Text>
       <TouchableOpacity
-        style={[styles.selectButton, error && styles.selectButtonError]}
+        style={[styles.selectButton, !!error && styles.selectButtonError]}
         onPress={handleOpen}
         activeOpacity={0.7}
       >
