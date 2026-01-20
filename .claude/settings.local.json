@@ -11,7 +11,8 @@
       "Bash(unzip:*)",
       "Bash(ls:*)",
       "Bash(npm run build:*)",
-      "Bash(npx vercel deploy:*)"
+      "Bash(npx vercel deploy:*)",
+      "Bash(npx vercel:*)"
     ]
   }
 }

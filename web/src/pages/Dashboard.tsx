@@ -4,7 +4,10 @@ import { TAX_CATEGORIES, getItemValue } from '../data/taxCategories'
 import { supabase } from '../lib/supabase'
 import type { ItemType, Condition, Category, Subcategory } from '../data/taxCategories'
 
-type ExportFormat = 'csv' | 'txf' | 'pdf'
+type ExportFormat = 'csv' | 'txf' | 'pdf' | 'form8283'
+
+type AcquisitionMethod = 'purchase' | 'gift' | 'inheritance' | 'exchange' | 'other'
+type FMVMethod = 'thrift_shop' | 'comparable_sales' | 'appraisal' | 'replacement_cost' | 'other'
 
 interface Item {
   id: string
@@ -16,6 +19,35 @@ interface Item {
   value: number
   quantity: number
   dateAdded: string
+  // Form 8283 fields
+  doneeName: string
+  doneeAddress: string
+  dateAcquired: string
+  howAcquired: AcquisitionMethod
+  costBasis: number
+  fmvMethod: FMVMethod
+}
+
+const acquisitionMethods: { value: AcquisitionMethod; label: string }[] = [
+  { value: 'purchase', label: 'Purchase' },
+  { value: 'gift', label: 'Gift' },
+  { value: 'inheritance', label: 'Inheritance' },
+  { value: 'exchange', label: 'Exchange' },
+  { value: 'other', label: 'Other' },
+]
+
+const fmvMethods: { value: FMVMethod; label: string }[] = [
+  { value: 'thrift_shop', label: 'Thrift Shop Value' },
+  { value: 'comparable_sales', label: 'Comparable Sales' },
+  { value: 'appraisal', label: 'Appraisal' },
+  { value: 'replacement_cost', label: 'Replacement Cost' },
+  { value: 'other', label: 'Other' },
+]
+
+interface Donee {
+  id: string
+  name: string
+  address: string
 }
 
 interface AnalyzedItem {
@@ -68,6 +100,13 @@ export default function Dashboard() {
         value: row.value,
         quantity: row.quantity,
         dateAdded: row.date_added,
+        // Form 8283 fields with defaults for existing records
+        doneeName: row.donee_name || '',
+        doneeAddress: row.donee_address || '',
+        dateAcquired: row.date_acquired || '',
+        howAcquired: row.how_acquired || 'purchase',
+        costBasis: row.cost_basis || 0,
+        fmvMethod: row.fmv_method || 'thrift_shop',
       })))
     }
     setLoading(false)
@@ -89,9 +128,28 @@ export default function Dashboard() {
   // Edit existing item state
   const [editingItem, setEditingItem] = useState<Item | null>(null)
   const [showEditModal, setShowEditModal] = useState(false)
+  const [editCategory, setEditCategory] = useState<Category | null>(null)
+  const [editSubcategory, setEditSubcategory] = useState<Subcategory | null>(null)
+  const [editItemType, setEditItemType] = useState<ItemType | null>(null)
 
   // Tax year state
   const [taxYear, setTaxYear] = useState(new Date().getFullYear())
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
+  const totalPages = Math.ceil(items.length / itemsPerPage)
+  const paginatedItems = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage
+    return items.slice(start, start + itemsPerPage)
+  }, [items, currentPage])
+
+  // Reset to page 1 when items change significantly
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages)
+    }
+  }, [totalPages, currentPage])
 
   // Category picker state
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null)
@@ -101,6 +159,77 @@ export default function Dashboard() {
   const [quantity, setQuantity] = useState(1)
   const [customValue, setCustomValue] = useState<string>('')
   const [useCustomValue, setUseCustomValue] = useState(false)
+
+  // Form 8283 fields state
+  const [selectedDoneeId, setSelectedDoneeId] = useState<string>('')
+  const [dateAcquired, setDateAcquired] = useState('')
+  const [howAcquired, setHowAcquired] = useState<AcquisitionMethod>('purchase')
+  const [costBasis, setCostBasis] = useState<string>('')
+  const [fmvMethod, setFmvMethod] = useState<FMVMethod>('thrift_shop')
+
+  // Donee management
+  const [donees, setDonees] = useState<Donee[]>([])
+  const [showAddDoneeModal, setShowAddDoneeModal] = useState(false)
+  const [newDoneeName, setNewDoneeName] = useState('')
+  const [newDoneeAddress, setNewDoneeAddress] = useState('')
+
+  // Load donees from Supabase
+  const loadDonees = useCallback(async () => {
+    if (!user?.id) return
+
+    const { data, error } = await supabase
+      .from('donees')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('name')
+
+    if (error) {
+      console.error('Error loading donees:', error)
+      // Fallback to localStorage
+      const stored = localStorage.getItem(`donees-${user.id}`)
+      if (stored) setDonees(JSON.parse(stored))
+    } else if (data) {
+      setDonees(data.map(d => ({ id: d.id, name: d.name, address: d.address })))
+    }
+  }, [user?.id])
+
+  useEffect(() => {
+    loadDonees()
+  }, [loadDonees])
+
+  const handleAddDonee = async () => {
+    if (!newDoneeName || !user?.id) return
+
+    const newDonee: Donee = {
+      id: Date.now().toString(),
+      name: newDoneeName,
+      address: newDoneeAddress,
+    }
+
+    // Optimistically update UI
+    setDonees([...donees, newDonee])
+    setSelectedDoneeId(newDonee.id)
+    setShowAddDoneeModal(false)
+    setNewDoneeName('')
+    setNewDoneeAddress('')
+
+    // Try to save to Supabase
+    const { error } = await supabase.from('donees').insert({
+      id: newDonee.id,
+      user_id: user.id,
+      name: newDonee.name,
+      address: newDonee.address,
+    })
+
+    if (error) {
+      console.error('Error saving donee:', error)
+      // Fallback to localStorage
+      const updated = [...donees, newDonee]
+      localStorage.setItem(`donees-${user.id}`, JSON.stringify(updated))
+    }
+  }
+
+  const getSelectedDonee = () => donees.find(d => d.id === selectedDoneeId)
 
   const suggestedValue = useMemo(() => {
     if (!selectedItemType) return 0
@@ -117,13 +246,20 @@ export default function Dashboard() {
     setQuantity(1)
     setCustomValue('')
     setUseCustomValue(false)
+    // Reset Form 8283 fields
+    setSelectedDoneeId('')
+    setDateAcquired('')
+    setHowAcquired('purchase')
+    setCostBasis('')
+    setFmvMethod('thrift_shop')
   }
 
   const handleAddItem = async () => {
     if (!selectedItemType || !selectedCategory || !selectedSubcategory || !user?.id) return
 
     const value = useCustomValue && customValue ? parseFloat(customValue) : suggestedValue
-    const newItem = {
+    const donee = getSelectedDonee()
+    const newItem: Item = {
       id: Date.now().toString(),
       name: selectedItemType.name,
       category: selectedCategory.name,
@@ -133,6 +269,13 @@ export default function Dashboard() {
       value,
       quantity,
       dateAdded: new Date().toLocaleDateString(),
+      // Form 8283 fields
+      doneeName: donee?.name || '',
+      doneeAddress: donee?.address || '',
+      dateAcquired: dateAcquired,
+      howAcquired: howAcquired,
+      costBasis: costBasis ? parseFloat(costBasis) : 0,
+      fmvMethod: fmvMethod,
     }
 
     // Optimistically update UI
@@ -152,6 +295,13 @@ export default function Dashboard() {
       value: newItem.value,
       quantity: newItem.quantity,
       date_added: newItem.dateAdded,
+      // Form 8283 fields
+      donee_name: newItem.doneeName,
+      donee_address: newItem.doneeAddress,
+      date_acquired: newItem.dateAcquired,
+      how_acquired: newItem.howAcquired,
+      cost_basis: newItem.costBasis,
+      fmv_method: newItem.fmvMethod,
     })
 
     if (error) {
@@ -171,8 +321,26 @@ export default function Dashboard() {
   // Edit existing item
   const handleEditItem = (item: Item) => {
     setEditingItem({ ...item })
+
+    // Find matching category/subcategory/itemType from TAX_CATEGORIES
+    const cat = TAX_CATEGORIES.find(c => c.name === item.category)
+    setEditCategory(cat || null)
+
+    const sub = cat?.subcategories.find(s => s.name === item.subcategory)
+    setEditSubcategory(sub || null)
+
+    // Try to find item type by name
+    const itemType = sub?.itemTypes.find(t => t.name === item.name)
+    setEditItemType(itemType || item.itemType || null)
+
     setShowEditModal(true)
   }
+
+  // Calculate suggested value for edit modal
+  const editSuggestedValue = useMemo(() => {
+    if (!editItemType || !editingItem) return 0
+    return getItemValue(editItemType, editingItem.condition)
+  }, [editItemType, editingItem?.condition])
 
   const handleSaveEdit = async () => {
     if (!editingItem || !user?.id) return
@@ -183,7 +351,7 @@ export default function Dashboard() {
     ))
     setShowEditModal(false)
 
-    // Update in Supabase
+    // Update in Supabase with all fields including Form 8283
     const { error } = await supabase
       .from('donations')
       .update({
@@ -193,6 +361,13 @@ export default function Dashboard() {
         condition: editingItem.condition,
         value: editingItem.value,
         quantity: editingItem.quantity,
+        // Form 8283 fields
+        donee_name: editingItem.doneeName,
+        donee_address: editingItem.doneeAddress,
+        date_acquired: editingItem.dateAcquired,
+        how_acquired: editingItem.howAcquired,
+        cost_basis: editingItem.costBasis,
+        fmv_method: editingItem.fmvMethod,
       })
       .eq('id', editingItem.id)
 
@@ -219,16 +394,36 @@ export default function Dashboard() {
   const [showExportModal, setShowExportModal] = useState(false)
 
   const exportToCSV = () => {
-    const headers = ['Item Name', 'Category', 'Subcategory', 'Condition', 'Unit Value', 'Quantity', 'Total Value', 'Date Added']
+    // Enhanced CSV with Form 8283 fields for online tax software
+    const headers = [
+      'Item Name',
+      'Category',
+      'Condition',
+      'Fair Market Value',
+      'Quantity',
+      'Total Value',
+      'Date Donated',
+      'Donee Organization',
+      'Donee Address',
+      'Date Acquired',
+      'How Acquired',
+      'Cost Basis',
+      'FMV Method'
+    ]
     const rows = items.map(item => [
       item.name,
-      item.category,
-      item.subcategory,
-      item.condition,
+      `${item.category} > ${item.subcategory}`,
+      item.condition.charAt(0).toUpperCase() + item.condition.slice(1),
       item.value.toFixed(2),
       item.quantity,
       (item.value * item.quantity).toFixed(2),
-      item.dateAdded
+      item.dateAdded,
+      item.doneeName || '',
+      item.doneeAddress || '',
+      item.dateAcquired || '',
+      acquisitionMethods.find(m => m.value === item.howAcquired)?.label || item.howAcquired,
+      item.costBasis?.toFixed(2) || '0.00',
+      fmvMethods.find(m => m.value === item.fmvMethod)?.label || item.fmvMethod
     ])
 
     const csvContent = [
@@ -236,39 +431,41 @@ export default function Dashboard() {
       ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
     ].join('\n')
 
-    // Add summary
-    const summary = `\n\n"Summary"\n"Total Items",${items.reduce((sum, i) => sum + i.quantity, 0)}\n"Total Deductible Value","$${totalValue.toFixed(2)}"\n"Tax Year","${taxYear}"`
+    // Add summary section for easy reference
+    const summary = `\n\n"SUMMARY FOR TAX SOFTWARE ENTRY"\n"Tax Year","${taxYear}"\n"Total Items Donated","${items.reduce((sum, i) => sum + i.quantity, 0)}"\n"Total Fair Market Value","$${totalValue.toFixed(2)}"\n"Form Required","${totalValue > 500 ? 'Form 8283 (Noncash over $500)' : 'None (under $500)'}"`
 
     downloadFile(csvContent + summary, `charitable-donations-${taxYear}.csv`, 'text/csv')
   }
 
   const exportToTXF = () => {
-    // TXF (Tax Exchange Format) for TurboTax and other tax software
-    // Form 8283 is used for noncash charitable contributions
+    // TXF (Tax Exchange Format) v042 for TurboTax Desktop and H&R Block Desktop
+    // Reference: https://taxdataexchange.org/docs/txf/v042/txf-spec.html
+    // Note: TurboTax Online does NOT support TXF import - only Desktop versions
     const lines = [
-      'V042', // TXF version
+      'V042', // TXF version 042
       'ATax Write-Off Tracker', // Software name
       `D01/01/${taxYear}`, // Start date
       `D12/31/${taxYear}`, // End date
       '^', // End of header
     ]
 
-    // Add charitable contribution entry (Schedule A, Line 12 - Gifts to charity other than cash)
-    lines.push('TD') // Type: Detail
-    lines.push('N321') // Reference number for charitable contributions (IRS Schedule A)
+    // Reference 485 = "Non-cash charity contrib" (Schedule A, Line 17)
+    // Per TXF spec, this is record format 1 (summary with amount)
+    lines.push('TD') // Type: Detail record
+    lines.push('N485') // Reference 485: Non-cash charitable contributions
     lines.push('C1') // Copy 1
-    lines.push(`L1`) // Line 1
-    lines.push(`$${totalValue.toFixed(2)}`) // Amount
+    lines.push(`$-${totalValue.toFixed(2)}`) // Amount (negative = expense)
     lines.push('^') // End of record
 
-    // Add itemized list as memo entries
+    // Add itemized details as separate records with descriptions
     items.forEach(item => {
+      const itemTotal = item.value * item.quantity
       lines.push('TD')
-      lines.push('N321')
+      lines.push('N485')
       lines.push('C1')
-      lines.push(`L1`)
-      lines.push(`$${(item.value * item.quantity).toFixed(2)}`)
-      lines.push(`X${item.name} (${item.condition}) x${item.quantity}`)
+      lines.push(`$-${itemTotal.toFixed(2)}`)
+      lines.push(`P${item.name}`) // Payee/description field
+      lines.push(`M${item.category} - ${item.subcategory}, ${item.condition} condition, qty ${item.quantity}`) // Memo
       lines.push('^')
     })
 
@@ -355,6 +552,128 @@ export default function Dashboard() {
     }
   }
 
+  const exportToForm8283 = () => {
+    // Group items by donee for Form 8283 Section A
+    const itemsByDonee = items.reduce((acc, item) => {
+      const donee = item.doneeName || 'Unknown Organization'
+      if (!acc[donee]) {
+        acc[donee] = { address: item.doneeAddress || '', items: [] }
+      }
+      acc[donee].items.push(item)
+      return acc
+    }, {} as Record<string, { address: string; items: Item[] }>)
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Form 8283 - Noncash Charitable Contributions - Tax Year ${taxYear}</title>
+  <style>
+    @page { size: letter; margin: 0.5in; }
+    body { font-family: Arial, sans-serif; font-size: 11px; line-height: 1.4; color: #000; }
+    h1 { font-size: 18px; text-align: center; margin-bottom: 5px; }
+    h2 { font-size: 14px; margin: 20px 0 10px; border-bottom: 2px solid #000; padding-bottom: 5px; }
+    h3 { font-size: 12px; margin: 15px 0 8px; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .header p { margin: 2px 0; }
+    .form-number { font-size: 10px; color: #666; }
+    .section { margin-bottom: 20px; page-break-inside: avoid; }
+    .donee-header { background: #f0f0f0; padding: 10px; margin-bottom: 10px; }
+    .donee-name { font-weight: bold; font-size: 13px; }
+    .donee-address { color: #666; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+    th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; font-size: 10px; }
+    th { background: #e8e8e8; font-weight: 600; }
+    .number { text-align: right; }
+    .total-row { font-weight: bold; background: #f5f5f5; }
+    .summary-box { background: #f8f8f8; border: 2px solid #333; padding: 15px; margin: 20px 0; }
+    .summary-row { display: flex; justify-content: space-between; margin: 5px 0; }
+    .instructions { font-size: 9px; color: #666; margin-top: 20px; padding-top: 10px; border-top: 1px solid #ccc; }
+    @media print { body { margin: 0; } .page-break { page-break-before: always; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <p class="form-number">Information for IRS Form 8283</p>
+    <h1>Noncash Charitable Contributions</h1>
+    <p>Tax Year ${taxYear} | Generated ${new Date().toLocaleDateString()}</p>
+  </div>
+
+  <div class="summary-box">
+    <h3 style="margin-top:0">Summary</h3>
+    <div class="summary-row"><span>Total Items Donated:</span><span>${items.reduce((sum, i) => sum + i.quantity, 0)}</span></div>
+    <div class="summary-row"><span>Total Fair Market Value:</span><span><strong>$${totalValue.toFixed(2)}</strong></span></div>
+    <div class="summary-row"><span>Form 8283 Required:</span><span>${totalValue > 500 ? 'Yes - Section A (donations over $500)' : 'No (total under $500)'}</span></div>
+    ${totalValue > 5000 ? '<div class="summary-row"><span style="color:red">Note:</span><span style="color:red">Items over $5,000 require Section B and qualified appraisal</span></div>' : ''}
+  </div>
+
+  <h2>Section A - Donated Property of $5,000 or Less</h2>
+  <p style="font-size:10px;color:#666">Complete for groups of similar items totaling more than $500 but not more than $5,000</p>
+
+  ${Object.entries(itemsByDonee).map(([doneeName, { address, items: doneeItems }]) => `
+    <div class="section">
+      <div class="donee-header">
+        <div class="donee-name">Donee: ${doneeName}</div>
+        ${address ? `<div class="donee-address">${address}</div>` : ''}
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:25%">Description</th>
+            <th style="width:12%">Date Acquired</th>
+            <th style="width:12%">How Acquired</th>
+            <th style="width:12%">Date Donated</th>
+            <th style="width:10%" class="number">Cost Basis</th>
+            <th style="width:10%" class="number">FMV</th>
+            <th style="width:12%">FMV Method</th>
+            <th style="width:7%" class="number">Qty</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${doneeItems.map(item => `
+            <tr>
+              <td>${item.name} (${item.condition})</td>
+              <td>${item.dateAcquired || 'Various'}</td>
+              <td>${acquisitionMethods.find(m => m.value === item.howAcquired)?.label || 'Purchase'}</td>
+              <td>${item.dateAdded}</td>
+              <td class="number">$${(item.costBasis || 0).toFixed(2)}</td>
+              <td class="number">$${item.value.toFixed(2)}</td>
+              <td>${fmvMethods.find(m => m.value === item.fmvMethod)?.label || 'Thrift Shop'}</td>
+              <td class="number">${item.quantity}</td>
+            </tr>
+          `).join('')}
+          <tr class="total-row">
+            <td colspan="5">Subtotal for ${doneeName}</td>
+            <td class="number">$${doneeItems.reduce((sum, i) => sum + (i.value * i.quantity), 0).toFixed(2)}</td>
+            <td></td>
+            <td class="number">${doneeItems.reduce((sum, i) => sum + i.quantity, 0)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  `).join('')}
+
+  <div class="total-row" style="font-size:14px; padding:15px; background:#333; color:white; margin-top:20px;">
+    <strong>TOTAL FAIR MARKET VALUE: $${totalValue.toFixed(2)}</strong>
+  </div>
+
+  <div class="instructions">
+    <h3>Filing Instructions</h3>
+    <ul>
+      <li>Attach Form 8283 to your Form 1040 if total noncash contributions exceed $500</li>
+      <li>Section A: For donated property valued at $5,000 or less (per item or group of similar items)</li>
+      <li>Section B: Required for items valued over $5,000 - needs qualified appraisal and donee acknowledgment</li>
+      <li>Keep this document and donation receipts for your records</li>
+      <li>Fair market values based on IRS Publication 561 guidelines (thrift shop value method)</li>
+    </ul>
+  </div>
+</body>
+</html>`
+
+    downloadFile(html, `form-8283-${taxYear}.html`, 'text/html')
+  }
+
   const downloadFile = (content: string, filename: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType })
     const url = URL.createObjectURL(blob)
@@ -378,8 +697,54 @@ export default function Dashboard() {
       case 'pdf':
         exportToPDF()
         break
+      case 'form8283':
+        exportToForm8283()
+        break
     }
     setShowExportModal(false)
+  }
+
+  // State for HEIC conversion
+  const [convertingHeic, setConvertingHeic] = useState(false)
+
+  // Convert HEIC using canvas (works in Safari which has native HEIC support)
+  const convertHeicWithCanvas = async (file: File): Promise<Blob | null> => {
+    return new Promise((resolve) => {
+      const img = new Image()
+      const url = URL.createObjectURL(file)
+
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas')
+          canvas.width = img.width
+          canvas.height = img.height
+          const ctx = canvas.getContext('2d')
+          if (!ctx) {
+            resolve(null)
+            return
+          }
+          ctx.drawImage(img, 0, 0)
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(url)
+              resolve(blob)
+            },
+            'image/jpeg',
+            0.9
+          )
+        } catch {
+          URL.revokeObjectURL(url)
+          resolve(null)
+        }
+      }
+
+      img.onerror = () => {
+        URL.revokeObjectURL(url)
+        resolve(null)
+      }
+
+      img.src = url
+    })
   }
 
   // Photo handling functions
@@ -387,14 +752,56 @@ export default function Dashboard() {
     const file = e.target.files?.[0]
     if (!file) return
 
+    setAnalyzedItems([])
+    setSelectedAnalyzedItems(new Set())
+    setPhotoPreview(null)
+
+    // Check if file is HEIC format
+    const isHeic = file.type === 'image/heic' ||
+                   file.type === 'image/heif' ||
+                   file.name.toLowerCase().endsWith('.heic') ||
+                   file.name.toLowerCase().endsWith('.heif')
+
+    let fileToRead: Blob = file
+
+    if (isHeic) {
+      setConvertingHeic(true)
+      try {
+        // First try native browser support (Safari) using canvas
+        const canvasResult = await convertHeicWithCanvas(file)
+        if (canvasResult) {
+          fileToRead = canvasResult
+          console.log('HEIC converted via canvas')
+        } else {
+          // Fall back to heic2any library
+          const heic2any = (await import('heic2any')).default
+          const convertedBlob = await heic2any({
+            blob: file,
+            toType: 'image/jpeg',
+            quality: 0.8,
+          })
+          fileToRead = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob
+          console.log('HEIC converted via heic2any')
+        }
+      } catch (error) {
+        console.error('HEIC conversion error:', error)
+        setConvertingHeic(false)
+        alert('Unable to convert HEIC image. Please convert to JPG first:\n\niPhone: Settings > Camera > Formats > Most Compatible\n\nOr use the Photos app to export as JPG.')
+        return
+      } finally {
+        setConvertingHeic(false)
+      }
+    }
+
     const reader = new FileReader()
     reader.onload = (e) => {
       const result = e.target?.result as string
       setPhotoPreview(result)
-      setAnalyzedItems([])
-      setSelectedAnalyzedItems(new Set())
     }
-    reader.readAsDataURL(file)
+    reader.onerror = () => {
+      alert('Failed to read image file. Please try a different format (JPG, PNG).')
+    }
+    reader.readAsDataURL(fileToRead)
   }
 
   const handleAnalyzePhoto = async () => {
@@ -451,6 +858,13 @@ export default function Dashboard() {
           value: analyzed.estimatedValue,
           quantity: 1,
           dateAdded: new Date().toLocaleDateString(),
+          // Form 8283 fields with defaults - user can edit later
+          doneeName: '',
+          doneeAddress: '',
+          dateAcquired: '',
+          howAcquired: 'purchase',
+          costBasis: 0,
+          fmvMethod: 'thrift_shop',
         })
       }
     })
@@ -471,6 +885,13 @@ export default function Dashboard() {
       value: item.value,
       quantity: item.quantity,
       date_added: item.dateAdded,
+      // Form 8283 fields
+      donee_name: item.doneeName,
+      donee_address: item.doneeAddress,
+      date_acquired: item.dateAcquired,
+      how_acquired: item.howAcquired,
+      cost_basis: item.costBasis,
+      fmv_method: item.fmvMethod,
     }))
 
     await supabase.from('donations').insert(dbItems)
@@ -497,12 +918,29 @@ export default function Dashboard() {
     setSelectedItemType(null)
   }
 
+  // Category emoji mapping
+  const getCategoryEmoji = (category: string): string => {
+    const emojiMap: Record<string, string> = {
+      'Clothing': '👔',
+      'Household Items': '🏠',
+      'Electronics': '📱',
+      'Sports & Recreation': '⚽',
+      'Books & Media': '📚',
+      'Toys & Games': '🎮',
+      'Tools & Equipment': '🔧',
+      'Vehicles & Large Items': '🚗',
+    }
+    return emojiMap[category] || '📦'
+  }
+
   return (
     <div className="dashboard">
       <header className="dashboard-header">
-        <h1>Tax Write-Off Tracker</h1>
+        <div className="header-brand">
+          <img src="/icon-192.png" alt="deduce" className="header-logo" />
+          <h1>deduce</h1>
+        </div>
         <div className="user-menu">
-          <span>Welcome, {user?.firstName}</span>
           <button onClick={logout} className="btn-secondary">
             Sign Out
           </button>
@@ -556,31 +994,56 @@ export default function Dashboard() {
               <p>No items yet. Start tracking your donations!</p>
             </div>
           ) : (
-            <div className="items-list">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="item-card item-card-clickable"
-                  onClick={() => handleEditItem(item)}
-                >
-                  <div className="item-info">
-                    <h4>{item.name} {item.quantity > 1 && `(×${item.quantity})`}</h4>
-                    <p>
-                      {item.category} › {item.subcategory} • {item.condition.charAt(0).toUpperCase() + item.condition.slice(1)} • {item.dateAdded}
-                    </p>
+            <>
+              <div className="items-list">
+                {paginatedItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="item-card item-card-clickable"
+                    onClick={() => handleEditItem(item)}
+                  >
+                    <div className="item-emoji">{getCategoryEmoji(item.category)}</div>
+                    <div className="item-info">
+                      <h4>{item.name} {item.quantity > 1 && `(×${item.quantity})`}</h4>
+                      <p>
+                        {item.category} › {item.subcategory} • {item.condition.charAt(0).toUpperCase() + item.condition.slice(1)} • {item.dateAdded}
+                      </p>
+                    </div>
+                    <div className="item-actions">
+                      <span className="item-value">${(item.value * item.quantity).toFixed(2)}</span>
+                      <button
+                        className="btn-delete"
+                        onClick={(e) => { e.stopPropagation(); handleDeleteItem(item.id); }}
+                      >
+                        ×
+                      </button>
+                    </div>
                   </div>
-                  <div className="item-actions">
-                    <span className="item-value">${(item.value * item.quantity).toFixed(2)}</span>
-                    <button
-                      className="btn-delete"
-                      onClick={(e) => { e.stopPropagation(); handleDeleteItem(item.id); }}
-                    >
-                      ×
-                    </button>
-                  </div>
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="pagination">
+                  <button
+                    className="pagination-btn"
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    ← Prev
+                  </button>
+                  <span className="pagination-info">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <button
+                    className="pagination-btn"
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                  >
+                    Next →
+                  </button>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
 
           {items.length > 0 && (
@@ -714,6 +1177,80 @@ export default function Dashboard() {
                     ${((useCustomValue && customValue ? parseFloat(customValue) : suggestedValue) * quantity).toFixed(2)}
                   </strong>
                 </div>
+
+                {/* Form 8283 Fields */}
+                <div className="form8283-section">
+                  <h3>Form 8283 Information <span className="optional-badge">Optional</span></h3>
+
+                  <div className="input-group">
+                    <label>Donee Organization</label>
+                    <div className="donee-select-row">
+                      <select
+                        value={selectedDoneeId}
+                        onChange={(e) => setSelectedDoneeId(e.target.value)}
+                      >
+                        <option value="">Select organization...</option>
+                        {donees.map(d => (
+                          <option key={d.id} value={d.id}>{d.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn-add-donee"
+                        onClick={() => setShowAddDoneeModal(true)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="input-row">
+                    <div className="input-group">
+                      <label>Date Acquired</label>
+                      <input
+                        type="date"
+                        value={dateAcquired}
+                        onChange={(e) => setDateAcquired(e.target.value)}
+                      />
+                    </div>
+                    <div className="input-group">
+                      <label>How Acquired</label>
+                      <select
+                        value={howAcquired}
+                        onChange={(e) => setHowAcquired(e.target.value as AcquisitionMethod)}
+                      >
+                        {acquisitionMethods.map(m => (
+                          <option key={m.value} value={m.value}>{m.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="input-row">
+                    <div className="input-group">
+                      <label>Cost Basis ($)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={costBasis}
+                        onChange={(e) => setCostBasis(e.target.value)}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div className="input-group">
+                      <label>FMV Method</label>
+                      <select
+                        value={fmvMethod}
+                        onChange={(e) => setFmvMethod(e.target.value as FMVMethod)}
+                      >
+                        {fmvMethods.map(m => (
+                          <option key={m.value} value={m.value}>{m.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
               </>
             )}
 
@@ -741,19 +1278,19 @@ export default function Dashboard() {
             <p className="export-subtitle">Choose a format compatible with your tax software</p>
 
             <div className="export-options">
-              <button className="export-option" onClick={() => handleExport('csv')}>
-                <div className="export-icon">CSV</div>
-                <div className="export-details">
-                  <strong>CSV Spreadsheet</strong>
-                  <span>Works with TurboTax, H&R Block, TaxAct, Excel, Google Sheets</span>
-                </div>
-              </button>
-
               <button className="export-option" onClick={() => handleExport('txf')}>
                 <div className="export-icon">TXF</div>
                 <div className="export-details">
-                  <strong>Tax Exchange Format</strong>
-                  <span>Direct import into TurboTax, TaxCut, and compatible software</span>
+                  <strong>TurboTax / H&R Block Desktop</strong>
+                  <span>Direct import via File → Import (Desktop versions only)</span>
+                </div>
+              </button>
+
+              <button className="export-option" onClick={() => handleExport('csv')}>
+                <div className="export-icon">CSV</div>
+                <div className="export-details">
+                  <strong>Spreadsheet (Manual Entry)</strong>
+                  <span>Reference for TurboTax Online, TaxAct, or your tax preparer</span>
                 </div>
               </button>
 
@@ -761,7 +1298,15 @@ export default function Dashboard() {
                 <div className="export-icon">PDF</div>
                 <div className="export-details">
                   <strong>Printable Summary</strong>
-                  <span>Print or save as PDF for your records and tax preparer</span>
+                  <span>Basic summary for your records</span>
+                </div>
+              </button>
+
+              <button className="export-option export-option-highlight" onClick={() => handleExport('form8283')}>
+                <div className="export-icon">8283</div>
+                <div className="export-details">
+                  <strong>Form 8283 (Noncash Contributions)</strong>
+                  <span>Required for donations over $500 - IRS format</span>
                 </div>
               </button>
             </div>
@@ -790,7 +1335,12 @@ export default function Dashboard() {
               style={{ display: 'none' }}
             />
 
-            {!photoPreview ? (
+            {convertingHeic ? (
+              <div className="analyzing-state">
+                <div className="spinner"></div>
+                <p>Converting HEIC image...</p>
+              </div>
+            ) : !photoPreview ? (
               <div className="photo-upload-area" onClick={() => fileInputRef.current?.click()}>
                 <div className="photo-upload-icon">📷</div>
                 <p>Click to take a photo or upload an image</p>
@@ -901,7 +1451,7 @@ export default function Dashboard() {
 
       {showEditModal && editingItem && (
         <div className="modal-overlay" onClick={() => { setShowEditModal(false); setEditingItem(null); }}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal modal-large" onClick={(e) => e.stopPropagation()}>
             <h2>Edit Item</h2>
 
             <div className="input-group">
@@ -913,55 +1463,210 @@ export default function Dashboard() {
               />
             </div>
 
-            <div className="input-group">
+            {/* Category Picker */}
+            <div className="picker-section">
               <label>Category</label>
-              <input
-                type="text"
-                value={editingItem.category}
-                onChange={(e) => setEditingItem({ ...editingItem, category: e.target.value })}
-              />
-            </div>
-
-            <div className="input-group">
-              <label>Subcategory</label>
-              <input
-                type="text"
-                value={editingItem.subcategory}
-                onChange={(e) => setEditingItem({ ...editingItem, subcategory: e.target.value })}
-              />
-            </div>
-
-            <div className="input-group">
-              <label>Condition</label>
-              <select
-                value={editingItem.condition}
-                onChange={(e) => setEditingItem({ ...editingItem, condition: e.target.value as Condition })}
-              >
-                {conditions.map(c => (
-                  <option key={c.value} value={c.value}>{c.label}</option>
+              <div className="picker-grid">
+                {TAX_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    className={`picker-btn ${editCategory?.id === cat.id ? 'selected' : ''}`}
+                    onClick={() => {
+                      setEditCategory(cat)
+                      setEditSubcategory(null)
+                      setEditItemType(null)
+                      setEditingItem({ ...editingItem, category: cat.name, subcategory: '', name: editingItem.name })
+                    }}
+                  >
+                    {cat.name}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
-            <div className="input-row">
-              <div className="input-group">
-                <label>Value ($)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={editingItem.value}
-                  onChange={(e) => setEditingItem({ ...editingItem, value: parseFloat(e.target.value) || 0 })}
-                />
+            {/* Subcategory Picker */}
+            {editCategory && (
+              <div className="picker-section">
+                <label>Subcategory</label>
+                <div className="picker-grid">
+                  {editCategory.subcategories.map((sub) => (
+                    <button
+                      key={sub.id}
+                      className={`picker-btn ${editSubcategory?.id === sub.id ? 'selected' : ''}`}
+                      onClick={() => {
+                        setEditSubcategory(sub)
+                        setEditItemType(null)
+                        setEditingItem({ ...editingItem, subcategory: sub.name })
+                      }}
+                    >
+                      {sub.name}
+                    </button>
+                  ))}
+                </div>
               </div>
+            )}
+
+            {/* Item Type Picker */}
+            {editSubcategory && (
+              <div className="picker-section">
+                <label>Item Type</label>
+                <div className="picker-grid">
+                  {editSubcategory.itemTypes.map((item) => (
+                    <button
+                      key={item.id}
+                      className={`picker-btn ${editItemType?.id === item.id ? 'selected' : ''}`}
+                      onClick={() => {
+                        setEditItemType(item)
+                        setEditingItem({ ...editingItem, name: item.name })
+                      }}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Condition Picker */}
+            <div className="picker-section">
+              <label>Condition</label>
+              <div className="picker-grid">
+                {conditions.map((cond) => (
+                  <button
+                    key={cond.value}
+                    className={`picker-btn ${editingItem.condition === cond.value ? 'selected' : ''}`}
+                    onClick={() => setEditingItem({ ...editingItem, condition: cond.value })}
+                  >
+                    {cond.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Value Section with Suggested Value */}
+            <div className="value-section">
+              {editItemType && editSuggestedValue > 0 && (
+                <div className="suggested-value">
+                  <span>Suggested Value (IRS Guidelines):</span>
+                  <strong>${editSuggestedValue.toFixed(2)}</strong>
+                  {editingItem.value !== editSuggestedValue && (
+                    <button
+                      type="button"
+                      className="btn-apply-suggested"
+                      onClick={() => setEditingItem({ ...editingItem, value: editSuggestedValue })}
+                    >
+                      Apply
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="input-row">
+                <div className="input-group">
+                  <label>Value ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingItem.value}
+                    onChange={(e) => setEditingItem({ ...editingItem, value: parseFloat(e.target.value) || 0 })}
+                  />
+                </div>
+                <div className="input-group">
+                  <label>Quantity</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editingItem.quantity}
+                    onChange={(e) => setEditingItem({ ...editingItem, quantity: Math.max(1, parseInt(e.target.value) || 1) })}
+                  />
+                </div>
+              </div>
+
+              <div className="total-preview">
+                <span>Total Value:</span>
+                <strong>${(editingItem.value * editingItem.quantity).toFixed(2)}</strong>
+              </div>
+            </div>
+
+            {/* Form 8283 Fields */}
+            <div className="form8283-section">
+              <h3>Form 8283 Information <span className="optional-badge">Optional</span></h3>
+
               <div className="input-group">
-                <label>Quantity</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={editingItem.quantity}
-                  onChange={(e) => setEditingItem({ ...editingItem, quantity: Math.max(1, parseInt(e.target.value) || 1) })}
-                />
+                <label>Donee Organization</label>
+                <div className="donee-select-row">
+                  <select
+                    value={donees.find(d => d.name === editingItem.doneeName)?.id || ''}
+                    onChange={(e) => {
+                      const donee = donees.find(d => d.id === e.target.value)
+                      setEditingItem({
+                        ...editingItem,
+                        doneeName: donee?.name || '',
+                        doneeAddress: donee?.address || ''
+                      })
+                    }}
+                  >
+                    <option value="">Select organization...</option>
+                    {donees.map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-add-donee"
+                    onClick={() => setShowAddDoneeModal(true)}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="input-row">
+                <div className="input-group">
+                  <label>Date Acquired</label>
+                  <input
+                    type="date"
+                    value={editingItem.dateAcquired}
+                    onChange={(e) => setEditingItem({ ...editingItem, dateAcquired: e.target.value })}
+                  />
+                </div>
+                <div className="input-group">
+                  <label>How Acquired</label>
+                  <select
+                    value={editingItem.howAcquired}
+                    onChange={(e) => setEditingItem({ ...editingItem, howAcquired: e.target.value as AcquisitionMethod })}
+                  >
+                    {acquisitionMethods.map(m => (
+                      <option key={m.value} value={m.value}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="input-row">
+                <div className="input-group">
+                  <label>Cost Basis ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingItem.costBasis}
+                    onChange={(e) => setEditingItem({ ...editingItem, costBasis: parseFloat(e.target.value) || 0 })}
+                    placeholder="0.00"
+                  />
+                </div>
+                <div className="input-group">
+                  <label>FMV Method</label>
+                  <select
+                    value={editingItem.fmvMethod}
+                    onChange={(e) => setEditingItem({ ...editingItem, fmvMethod: e.target.value as FMVMethod })}
+                  >
+                    {fmvMethods.map(m => (
+                      <option key={m.value} value={m.value}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -971,6 +1676,49 @@ export default function Dashboard() {
               </button>
               <button type="button" className="btn-primary" onClick={handleSaveEdit}>
                 Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Donee Modal */}
+      {showAddDoneeModal && (
+        <div className="modal-overlay" onClick={() => setShowAddDoneeModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Add Donee Organization</h2>
+
+            <div className="input-group">
+              <label>Organization Name *</label>
+              <input
+                type="text"
+                value={newDoneeName}
+                onChange={(e) => setNewDoneeName(e.target.value)}
+                placeholder="e.g., Goodwill Industries"
+              />
+            </div>
+
+            <div className="input-group">
+              <label>Address</label>
+              <input
+                type="text"
+                value={newDoneeAddress}
+                onChange={(e) => setNewDoneeAddress(e.target.value)}
+                placeholder="e.g., 123 Main St, City, State ZIP"
+              />
+            </div>
+
+            <div className="modal-actions">
+              <button type="button" className="btn-secondary" onClick={() => setShowAddDoneeModal(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={handleAddDonee}
+                disabled={!newDoneeName}
+              >
+                Add Organization
               </button>
             </div>
           </div>

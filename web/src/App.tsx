@@ -4,6 +4,7 @@ import { useAuthStore } from './store/authStore'
 import Login from './pages/Login'
 import SignUp from './pages/SignUp'
 import Dashboard from './pages/Dashboard'
+import PWAUpdatePrompt from './components/PWAUpdatePrompt'
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -28,6 +29,7 @@ function App() {
           <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
         </Routes>
       </BrowserRouter>
+      <PWAUpdatePrompt />
     </QueryClientProvider>
   )
 }

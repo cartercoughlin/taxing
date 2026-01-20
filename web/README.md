@@ -1,11 +1,11 @@
-# Tax Write-Off Tracker - Web
+# deduce - Tax Write-Off Tracker
 
-A web application for tracking charitable donations and calculating tax-deductible values based on IRS guidelines.
+A web application for tracking charitable donations and calculating tax-deductible values based on IRS guidelines. Features a clean white and grey design with category emojis for easy identification.
 
 ## Features
 
 ### Item Tracking
-- Comprehensive category picker with 8 main categories:
+- Comprehensive category picker with 8 main categories (with emojis):
   - Clothing (Men's, Women's, Children's)
   - Household Items (Kitchen, Bedding & Linens, Furniture, Decor)
   - Electronics (Computers, Audio/Video, Small Electronics)
@@ -25,15 +25,25 @@ A web application for tracking charitable donations and calculating tax-deductib
 - Automatic category, condition, and value estimation
 - Select which identified items to add
 
+### Form 8283 Support
+For noncash charitable contributions over $500:
+- **Donee Organization Management**: Add and track charitable organizations with name and address
+- **Date Acquired**: Track when items were originally acquired
+- **Acquisition Method**: Purchase, gift, inheritance, exchange, or other
+- **Cost Basis**: Original purchase price for tax calculations
+- **FMV Method**: Thrift shop value, comparable sales, appraisal, or replacement cost
+
 ### Export to Tax Software
-- **CSV Export**: Works with TurboTax, H&R Block, TaxAct, Excel, Google Sheets
-- **TXF Export**: Direct import into TurboTax, TaxCut, and compatible tax software
+- **CSV Export**: Works with TurboTax Online, H&R Block Online, TaxAct, Excel - includes all Form 8283 fields
+- **TXF Export**: Direct import into TurboTax Desktop, H&R Block Desktop (uses reference N485 for Schedule A Line 12)
 - **PDF Export**: Printable summary for your records and tax preparer
+- **Form 8283 Export**: IRS-formatted document for noncash contributions over $500, grouped by donee organization
 
 ### Data Persistence
-- Items automatically saved to browser localStorage
-- Data persists across sessions (per user)
-- Optional Supabase integration for cloud storage
+- User authentication via Supabase Auth
+- Items saved to Supabase database (cloud storage)
+- Data isolated per user - each user only sees their own donations
+- Pagination for large item lists (10 items per page)
 
 ## Tech Stack
 
