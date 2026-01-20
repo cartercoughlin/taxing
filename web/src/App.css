@@ -16,36 +16,39 @@ body {
   line-height: 1.5;
   min-height: 100%;
   min-height: -webkit-fill-available;
+  width: 100%;
+  margin: 0;
 }
 
 #root {
   min-height: 100vh;
   min-height: -webkit-fill-available;
+  width: 100%;
 }
 
 /* Auth Pages */
 .auth-container {
   min-height: 100vh;
-  min-height: -webkit-fill-available;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  padding-top: calc(20px + env(safe-area-inset-top));
-  padding-bottom: calc(20px + env(safe-area-inset-bottom));
-  padding-left: calc(20px + env(safe-area-inset-left));
-  padding-right: calc(20px + env(safe-area-inset-right));
-  background: linear-gradient(135deg, #333333 0%, #555555 100%);
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  background-color: white;
 }
 
 .auth-card {
-  background: white;
-  border-radius: 16px;
-  padding: 40px;
+  max-width: 400px;
   width: 100%;
-  max-width: 420px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
 }
+
+.auth-card form {
+  margin-top: 32px;
+}
+
 
 .auth-brand {
   display: flex;
@@ -171,11 +174,15 @@ body {
 /* Dashboard */
 .dashboard {
   min-height: 100vh;
+  width: 100%;
 }
 
 .dashboard-header {
   background: white;
   padding: 16px 24px;
+  padding-top: calc(16px + env(safe-area-inset-top));
+  padding-left: calc(24px + env(safe-area-inset-left));
+  padding-right: calc(24px + env(safe-area-inset-right));
   display: flex;
   justify-content: space-between;
   align-items: center;

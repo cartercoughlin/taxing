@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Tax Write-Off Tracker',
-        short_name: 'Tax Tracker',
+        name: 'deduce',
+        short_name: 'deduce',
         description: 'Track charitable donations and calculate tax-deductible values',
         theme_color: '#1a365d',
         background_color: '#ffffff',
