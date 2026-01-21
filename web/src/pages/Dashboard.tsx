@@ -166,6 +166,8 @@ export default function Dashboard() {
   const [howAcquired, setHowAcquired] = useState<AcquisitionMethod>('purchase')
   const [costBasis, setCostBasis] = useState<string>('')
   const [fmvMethod, setFmvMethod] = useState<FMVMethod>('thrift_shop')
+  const [form8283Expanded, setForm8283Expanded] = useState(false)
+  const [editForm8283Expanded, setEditForm8283Expanded] = useState(false)
 
   // Donee management
   const [donees, setDonees] = useState<Donee[]>([])
@@ -443,7 +445,7 @@ export default function Dashboard() {
     // Note: TurboTax Online does NOT support TXF import - only Desktop versions
     const lines = [
       'V042', // TXF version 042
-      'ATax Write-Off Tracker', // Software name
+      'Adeduce', // Software name
       `D01/01/${taxYear}`, // Start date
       `D12/31/${taxYear}`, // End date
       '^', // End of header
@@ -804,15 +806,54 @@ export default function Dashboard() {
     reader.readAsDataURL(fileToRead)
   }
 
+  // Compress image for API upload (max 1600px, JPEG quality 0.7)
+  const compressImage = (dataUrl: string, maxSize = 1600, quality = 0.7): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => {
+        let { width, height } = img
+
+        // Scale down if larger than maxSize
+        if (width > maxSize || height > maxSize) {
+          if (width > height) {
+            height = (height / width) * maxSize
+            width = maxSize
+          } else {
+            width = (width / height) * maxSize
+            height = maxSize
+          }
+        }
+
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          reject(new Error('Failed to get canvas context'))
+          return
+        }
+
+        ctx.drawImage(img, 0, 0, width, height)
+        resolve(canvas.toDataURL('image/jpeg', quality))
+      }
+      img.onerror = () => reject(new Error('Failed to load image'))
+      img.src = dataUrl
+    })
+  }
+
   const handleAnalyzePhoto = async () => {
     if (!photoPreview) return
 
     setAnalyzing(true)
     try {
+      // Compress image before sending to avoid 413 payload too large error
+      const compressedImage = await compressImage(photoPreview)
+
       const response = await fetch('/api/analyze-photo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: photoPreview }),
+        body: JSON.stringify({ image: compressedImage }),
       })
 
       if (!response.ok) throw new Error('Failed to analyze photo')
@@ -1178,78 +1219,89 @@ export default function Dashboard() {
                   </strong>
                 </div>
 
-                {/* Form 8283 Fields */}
+                {/* Form 8283 Fields - Collapsible */}
                 <div className="form8283-section">
-                  <h3>Form 8283 Information <span className="optional-badge">Optional</span></h3>
+                  <button
+                    type="button"
+                    className="form8283-toggle"
+                    onClick={() => setForm8283Expanded(!form8283Expanded)}
+                  >
+                    <span className={`toggle-arrow ${form8283Expanded ? 'expanded' : ''}`}>▶</span>
+                    <h3>Form 8283 Information <span className="optional-badge">Optional</span></h3>
+                  </button>
 
-                  <div className="input-group">
-                    <label>Donee Organization</label>
-                    <div className="donee-select-row">
-                      <select
-                        value={selectedDoneeId}
-                        onChange={(e) => setSelectedDoneeId(e.target.value)}
-                      >
-                        <option value="">Select organization...</option>
-                        {donees.map(d => (
-                          <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="btn-add-donee"
-                        onClick={() => setShowAddDoneeModal(true)}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
+                  {form8283Expanded && (
+                    <div className="form8283-content">
+                      <div className="input-group">
+                        <label>Donee Organization</label>
+                        <div className="donee-select-row">
+                          <select
+                            value={selectedDoneeId}
+                            onChange={(e) => setSelectedDoneeId(e.target.value)}
+                          >
+                            <option value="">Select organization...</option>
+                            {donees.map(d => (
+                              <option key={d.id} value={d.id}>{d.name}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="btn-add-donee"
+                            onClick={() => setShowAddDoneeModal(true)}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
 
-                  <div className="input-row">
-                    <div className="input-group">
-                      <label>Date Acquired</label>
-                      <input
-                        type="date"
-                        value={dateAcquired}
-                        onChange={(e) => setDateAcquired(e.target.value)}
-                      />
-                    </div>
-                    <div className="input-group">
-                      <label>How Acquired</label>
-                      <select
-                        value={howAcquired}
-                        onChange={(e) => setHowAcquired(e.target.value as AcquisitionMethod)}
-                      >
-                        {acquisitionMethods.map(m => (
-                          <option key={m.value} value={m.value}>{m.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                      <div className="input-row">
+                        <div className="input-group">
+                          <label>Date Acquired</label>
+                          <input
+                            type="date"
+                            value={dateAcquired}
+                            onChange={(e) => setDateAcquired(e.target.value)}
+                          />
+                        </div>
+                        <div className="input-group">
+                          <label>How Acquired</label>
+                          <select
+                            value={howAcquired}
+                            onChange={(e) => setHowAcquired(e.target.value as AcquisitionMethod)}
+                          >
+                            {acquisitionMethods.map(m => (
+                              <option key={m.value} value={m.value}>{m.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
 
-                  <div className="input-row">
-                    <div className="input-group">
-                      <label>Cost Basis ($)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={costBasis}
-                        onChange={(e) => setCostBasis(e.target.value)}
-                        placeholder="0.00"
-                      />
+                      <div className="input-row">
+                        <div className="input-group">
+                          <label>Cost Basis ($)</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={costBasis}
+                            onChange={(e) => setCostBasis(e.target.value)}
+                            placeholder="0.00"
+                          />
+                        </div>
+                        <div className="input-group">
+                          <label>FMV Method</label>
+                          <select
+                            value={fmvMethod}
+                            onChange={(e) => setFmvMethod(e.target.value as FMVMethod)}
+                          >
+                            {fmvMethods.map(m => (
+                              <option key={m.value} value={m.value}>{m.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
                     </div>
-                    <div className="input-group">
-                      <label>FMV Method</label>
-                      <select
-                        value={fmvMethod}
-                        onChange={(e) => setFmvMethod(e.target.value as FMVMethod)}
-                      >
-                        {fmvMethods.map(m => (
-                          <option key={m.value} value={m.value}>{m.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  )}
                 </div>
               </>
             )}
@@ -1589,85 +1641,96 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* Form 8283 Fields */}
+            {/* Form 8283 Fields - Collapsible */}
             <div className="form8283-section">
-              <h3>Form 8283 Information <span className="optional-badge">Optional</span></h3>
+              <button
+                type="button"
+                className="form8283-toggle"
+                onClick={() => setEditForm8283Expanded(!editForm8283Expanded)}
+              >
+                <span className={`toggle-arrow ${editForm8283Expanded ? 'expanded' : ''}`}>▶</span>
+                <h3>Form 8283 Information <span className="optional-badge">Optional</span></h3>
+              </button>
 
-              <div className="input-group">
-                <label>Donee Organization</label>
-                <div className="donee-select-row">
-                  <select
-                    value={donees.find(d => d.name === editingItem.doneeName)?.id || ''}
-                    onChange={(e) => {
-                      const donee = donees.find(d => d.id === e.target.value)
-                      setEditingItem({
-                        ...editingItem,
-                        doneeName: donee?.name || '',
-                        doneeAddress: donee?.address || ''
-                      })
-                    }}
-                  >
-                    <option value="">Select organization...</option>
-                    {donees.map(d => (
-                      <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="btn-add-donee"
-                    onClick={() => setShowAddDoneeModal(true)}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
+              {editForm8283Expanded && (
+                <div className="form8283-content">
+                  <div className="input-group">
+                    <label>Donee Organization</label>
+                    <div className="donee-select-row">
+                      <select
+                        value={donees.find(d => d.name === editingItem.doneeName)?.id || ''}
+                        onChange={(e) => {
+                          const donee = donees.find(d => d.id === e.target.value)
+                          setEditingItem({
+                            ...editingItem,
+                            doneeName: donee?.name || '',
+                            doneeAddress: donee?.address || ''
+                          })
+                        }}
+                      >
+                        <option value="">Select organization...</option>
+                        {donees.map(d => (
+                          <option key={d.id} value={d.id}>{d.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn-add-donee"
+                        onClick={() => setShowAddDoneeModal(true)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
 
-              <div className="input-row">
-                <div className="input-group">
-                  <label>Date Acquired</label>
-                  <input
-                    type="date"
-                    value={editingItem.dateAcquired}
-                    onChange={(e) => setEditingItem({ ...editingItem, dateAcquired: e.target.value })}
-                  />
-                </div>
-                <div className="input-group">
-                  <label>How Acquired</label>
-                  <select
-                    value={editingItem.howAcquired}
-                    onChange={(e) => setEditingItem({ ...editingItem, howAcquired: e.target.value as AcquisitionMethod })}
-                  >
-                    {acquisitionMethods.map(m => (
-                      <option key={m.value} value={m.value}>{m.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                  <div className="input-row">
+                    <div className="input-group">
+                      <label>Date Acquired</label>
+                      <input
+                        type="date"
+                        value={editingItem.dateAcquired}
+                        onChange={(e) => setEditingItem({ ...editingItem, dateAcquired: e.target.value })}
+                      />
+                    </div>
+                    <div className="input-group">
+                      <label>How Acquired</label>
+                      <select
+                        value={editingItem.howAcquired}
+                        onChange={(e) => setEditingItem({ ...editingItem, howAcquired: e.target.value as AcquisitionMethod })}
+                      >
+                        {acquisitionMethods.map(m => (
+                          <option key={m.value} value={m.value}>{m.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
 
-              <div className="input-row">
-                <div className="input-group">
-                  <label>Cost Basis ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={editingItem.costBasis}
-                    onChange={(e) => setEditingItem({ ...editingItem, costBasis: parseFloat(e.target.value) || 0 })}
-                    placeholder="0.00"
-                  />
+                  <div className="input-row">
+                    <div className="input-group">
+                      <label>Cost Basis ($)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={editingItem.costBasis}
+                        onChange={(e) => setEditingItem({ ...editingItem, costBasis: parseFloat(e.target.value) || 0 })}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div className="input-group">
+                      <label>FMV Method</label>
+                      <select
+                        value={editingItem.fmvMethod}
+                        onChange={(e) => setEditingItem({ ...editingItem, fmvMethod: e.target.value as FMVMethod })}
+                      >
+                        {fmvMethods.map(m => (
+                          <option key={m.value} value={m.value}>{m.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 </div>
-                <div className="input-group">
-                  <label>FMV Method</label>
-                  <select
-                    value={editingItem.fmvMethod}
-                    onChange={(e) => setEditingItem({ ...editingItem, fmvMethod: e.target.value as FMVMethod })}
-                  >
-                    {fmvMethods.map(m => (
-                      <option key={m.value} value={m.value}>{m.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+              )}
             </div>
 
             <div className="modal-actions">

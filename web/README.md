@@ -1,4 +1,4 @@
-# deduce - Tax Write-Off Tracker
+# deduce
 
 A web application for tracking charitable donations and calculating tax-deductible values based on IRS guidelines. Features a clean white and grey design with category emojis for easy identification.
 

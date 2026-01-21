@@ -3,7 +3,7 @@ export * from './stateForms';
 
 // App-wide constants
 export const APP_CONFIG = {
-  APP_NAME: 'Tax Write-Off Tracker',
+  APP_NAME: 'deduce',
   VERSION: '1.0.0',
   SUPPORT_EMAIL: 'support@taxwriteoff.app',
   PRIVACY_URL: 'https://taxwriteoff.app/privacy',

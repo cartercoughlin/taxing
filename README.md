@@ -1,4 +1,4 @@
-# Tax Write-Off Tracker
+# deduce
 
 A comprehensive cross-platform React Native application for itemizing, tracking, and calculating tax write-offs from charitable donations. Available on iOS, Android, and web browsers.
 

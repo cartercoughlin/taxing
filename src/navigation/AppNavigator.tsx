@@ -232,7 +232,7 @@ export const AppNavigator: React.FC = () => {
   return (
     <NavigationContainer
       documentTitle={{
-        formatter: () => 'Tax Write-Off Tracker',
+        formatter: () => 'deduce',
       }}
     >
       {isAuthenticated ? <MainNavigator /> : <AuthNavigator />}
