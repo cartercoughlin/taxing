@@ -411,6 +411,33 @@ body {
   margin-bottom: 24px;
 }
 
+/* Modal Header with Close Button */
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.modal-header h2 {
+  margin-bottom: 0;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 28px;
+  color: #888888;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  transition: color 0.2s;
+}
+
+.modal-close:hover {
+  color: #333333;
+}
+
 .modal select {
   width: 100%;
   padding: 12px 16px;
@@ -813,6 +840,7 @@ body {
   -webkit-appearance: none;
   appearance: none;
   text-align: center;
+  text-align-last: center;
   width: 100%;
 }
 

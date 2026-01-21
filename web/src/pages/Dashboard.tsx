@@ -1504,7 +1504,16 @@ export default function Dashboard() {
       {showEditModal && editingItem && (
         <div className="modal-overlay" onClick={() => { setShowEditModal(false); setEditingItem(null); }}>
           <div className="modal modal-large" onClick={(e) => e.stopPropagation()}>
-            <h2>Edit Item</h2>
+            <div className="modal-header">
+              <h2>Edit Item</h2>
+              <button
+                className="modal-close"
+                onClick={() => { setShowEditModal(false); setEditingItem(null); }}
+                aria-label="Close"
+              >
+                &times;
+              </button>
+            </div>
 
             <div className="input-group">
               <label>Item Name</label>
